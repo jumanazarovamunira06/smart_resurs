@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Resurs — uy resurslari tahlili</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #f4f1ea; --card: #fffdf8; --ink: #1d2b24; --muted: #6b766f; --line: #e3ddd0;
+    --accent: #1f6f50; --el: #f2b705; --gas: #e8590c; --water: #1c7ed6;
+    --warn: #b7791f; --danger: #c0392b; --ok: #2f855a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: var(--ink); color: #f4f1ea; padding: 22px 0; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+  header .wrap { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .3px; }
+  header h1 span { color: #8fd3b0; }
+  header p { margin: 4px 0 0; color: #b9c4bd; font-size: 14px; }
+  nav button { background: transparent; border: 1px solid #4a5a51; color: #f4f1ea; padding: 8px 14px; border-radius: 8px; cursor: pointer; margin-left: 6px; font-size: 14px; }
+  nav button.active { background: #8fd3b0; color: var(--ink); border-color: #8fd3b0; }
+  main.wrap { padding: 24px 20px 48px; }
+  .tab { display: none; } .tab.active { display: block; }
+  .grid { display: grid; gap: 16px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 16px; }
+  .two { grid-template-columns: 2fr 1fr; } .half { grid-template-columns: 1fr 1fr; }
+  @media (max-width: 860px) { .two, .half { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .card h2 { font-size: 15px; margin: 0 0 12px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); }
+  .kpi .label { font-size: 13px; color: var(--muted); }
+  .kpi .value { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  .kpi .sub { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .up { color: var(--danger); } .down { color: var(--ok); }
+  .tips { list-style: none; padding: 0; margin: 0; }
+  .tips li { padding: 10px 12px; border-left: 4px solid var(--accent); background: #f7f4ec; border-radius: 6px; margin-bottom: 8px; font-size: 14px; line-height: 1.45; }
+  .tips li.warning { border-color: var(--warn); } .tips li.danger { border-color: var(--danger); } .tips li.success { border-color: var(--ok); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  .bar { height: 8px; border-radius: 4px; background: var(--accent); }
+  .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+  form { display: grid; gap: 10px; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  label { font-size: 13px; color: var(--muted); display: grid; gap: 4px; }
+  input, select { padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 14px; background: #fff; color: var(--ink); }
+  .btn { background: var(--accent); color: #fff; border: 0; padding: 10px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  .btn.ghost { background: transparent; color: var(--danger); padding: 4px 8px; }
+  .btn.light { background: #e8e2d4; color: var(--ink); }
+  .msg { font-size: 13px; min-height: 18px; }
+  .msg.err { color: var(--danger); } .msg.ok { color: var(--ok); }
+  .empty { color: var(--muted); font-size: 14px; }
+  .hint { font-size: 12px; color: var(--muted); }
+  canvas { max-height: 320px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>Smart <span>Resurs</span></h1>
+      <p>Elektr, gaz va suv sarfini hisoblash, tahlil qilish va xarajatni kamaytirish</p>
+    </div>
+    <nav>
+      <button data-tab="dashboard" class="active">Tahlil</button>
+      <button data-tab="data">Ko'rsatkichlar</button>
+      <button data-tab="appliances">Qurilmalar</button>
+      <button data-tab="tariffs">Tariflar</button>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- ═════ Tahlil ═════ -->
+  <section id="dashboard" class="tab active">
+    <div class="grid kpis" id="kpis"></div>
+    <div class="grid two">
+      <div class="card"><h2>Oylik xarajat (so'm)</h2><canvas id="costChart"></canvas></div>
+      <div class="card"><h2>Shu oy xarajat ulushi</h2><canvas id="shareChart"></canvas></div>
+    </div>
+    <div class="grid half" style="margin-top:16px">
+      <div class="card"><h2>Tavsiyalar</h2><ul class="tips" id="tips"></ul></div>
+      <div class="card"><h2>Qaysi qurilma ko'p sarflaydi</h2><div id="ranking"></div></div>
+    </div>
+    <div class="card" style="margin-top:16px"><h2>Oylik sarf</h2><canvas id="usageChart"></canvas></div>
+  </section>
+
+  <!-- ═════ Ko'rsatkichlar ═════ -->
+  <section id="data" class="tab">
+    <div class="grid two">
+      <div class="card">
+        <h2>Hisoblagich ko'rsatkichlari</h2>
+        <label style="max-width:220px">Resurs
+          <select id="filterResource"><option value="">Hammasi</option></select>
+        </label>
+        <div id="readingsTable" style="margin-top:12px"></div>
+      </div>
+      <div class="card">
+        <h2>Yangi ko'rsatkich</h2>
+        <form id="readingForm">
+          <label>Resurs <select name="resource" class="resourceSelect"></select></label>
+          <div class="row">
+            <label>Sana <input type="date" name="date" required></label>
+            <label>Ko'rsatkich <input type="number" name="value" step="0.01" min="0" required></label>
+          </div>
+          <label>Izoh (ixtiyoriy) <input name="note" maxlength="200" placeholder="masalan: hisoblagich almashtirildi"></label>
+          <button class="btn">Saqlash</button>
+          <div class="msg" id="readingMsg"></div>
+          <p class="hint">Hisoblagichdagi raqamni oyda bir marta, taxminan bir xil sanada kiriting. Sarf ikki ko'rsatkich farqidan hisoblanadi.</p>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════ Qurilmalar ═════ -->
+  <section id="appliances" class="tab">
+    <div class="grid two">
+      <div class="card"><h2>Uydagi qurilmalar</h2><div id="appliancesTable"></div></div>
+      <div class="card">
+        <h2>Qurilma qo'shish</h2>
+        <form id="applianceForm">
+          <label>Nomi <input name="name" required maxlength="100" placeholder="masalan: Konditsioner"></label>
+          <label>Resurs <select name="resource" class="resourceSelect" id="applianceResource"></select></label>
+          <div class="row">
+            <label><span id="rateLabel">Quvvati (Vatt)</span> <input type="number" name="rate" step="0.01" min="0.01" required></label>
+            <label>Kuniga necha soat <input type="number" name="hours_per_day" step="0.1" min="0" max="24" required></label>
+          </div>
+          <label>Soni <input type="number" name="quantity" value="1" min="1" max="100"></label>
+          <button class="btn">Qo'shish</button>
+          <div class="msg" id="applianceMsg"></div>
+          <p class="hint">Quvvat qurilma yorlig'ida yoziladi (W). Gaz/suv uchun — soatiga taxminan necha m³ sarflashi.</p>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ═════ Tariflar ═════ -->
+  <section id="tariffs" class="tab">
+    <div class="grid half">
+      <div class="card">
+        <h2>Tariflar</h2>
+        <form id="tariffForm">
+          <strong style="font-size:14px">Elektr energiyasi (pog'onali, so'm / kVt·soat)</strong>
+          <div id="tiers"></div>
+          <strong style="font-size:14px;margin-top:8px">Tabiiy gaz</strong>
+          <div class="row">
+            <label>Me'yor, isitish mavsumi (m³) <input type="number" name="norm_heating" min="0" step="1"></label>
+            <label>Me'yor, boshqa oylar (m³) <input type="number" name="norm_other" min="0" step="1"></label>
+          </div>
+          <div class="row">
+            <label>Me'yor ichida (so'm/m³) <input type="number" name="price_in_norm" min="0" step="1"></label>
+            <label>Me'yordan ortig'i (so'm/m³) <input type="number" name="price_over_norm" min="0" step="1"></label>
+          </div>
+          <strong style="font-size:14px;margin-top:8px">Suv</strong>
+          <label>1 m³ narxi (so'm) <input type="number" name="water_price" min="0" step="1"></label>
+          <div style="display:flex;gap:8px">
+            <button class="btn">Saqlash</button>
+            <button type="button" class="btn light" id="resetTariffs">Standartga qaytarish</button>
+          </div>
+          <div class="msg" id="tariffMsg"></div>
+          <p class="hint">Elektr va gaz: 2026-yil 1-iyundan amaldagi aholi tariflari. Suv narxi hududga bog'liq — kvitansiyangizdagi narxni kiriting.</p>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Kalkulyator</h2>
+        <form id="calcForm">
+          <label>Resurs <select name="resource" class="resourceSelect"></select></label>
+          <div class="row">
+            <label>Oylik sarf <input type="number" name="amount" min="0" step="0.1" required></label>
+            <label>Oy <select name="month"></select></label>
+          </div>
+          <button class="btn">Hisoblash</button>
+          <div class="kpi" style="margin-top:6px"><div class="value" id="calcResult">—</div></div>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const MONTHS = ["Yanvar","Fevral","Mart","Aprel","May","Iyun","Iyul","Avgust","Sentabr","Oktabr","Noyabr","Dekabr"];
+let RES = {};
+let charts = {};
+
+const fmt = n => Math.round(n).toLocaleString("ru-RU").replace(/,/g, " ");
+const monthName = key => { const [y, m] = key.split("-"); return `${MONTHS[+m - 1]} ${y}`; };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+async function api(path, options = {}) {
+  const res = await fetch("/api" + path, { headers: { "Content-Type": "application/json" }, ...options });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const d = data.detail;
+    throw new Error(Array.isArray(d) ? d.map(e => e.msg).join("; ") : (d || "Xatolik"));
+  }
+  return data;
+}
+
+function showMsg(id, text, ok = true) {
+  const el = document.getElementById(id);
+  el.textContent = text; el.className = "msg " + (ok ? "ok" : "err");
+  if (ok) setTimeout(() => (el.textContent = ""), 2500);
+}
+
+// ─── Tablar ───
+document.querySelectorAll("nav button").forEach(btn => btn.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b === btn));
+  document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.id === btn.dataset.tab));
+}));
+
+// ─── Tahlil ───
+async function loadAnalysis() {
+  const a = await api("/analysis");
+  const cur = a.current, months = a.months;
+  const kpis = document.getElementById("kpis");
+
+  if (!cur) {
+    kpis.innerHTML = `<div class="card kpi"><div class="label">Ma'lumot yetarli emas</div>
+      <div class="sub">"Ko'rsatkichlar" bo'limida har bir resurs uchun kamida 2 ta ko'rsatkich kiriting.</div></div>`;
+  } else {
+    const prev = months.length > 1 ? months[months.length - 2] : null;
+    const change = prev && prev.total_cost ? (cur.total_cost - prev.total_cost) / prev.total_cost * 100 : null;
+    const el = cur.resources.electricity.amount;
+    kpis.innerHTML = `
+      <div class="card kpi"><div class="label">${monthName(cur.month)} — jami xarajat</div>
+        <div class="value">${fmt(cur.total_cost)} so'm</div>
+        <div class="sub">${change === null ? "" : `<span class="${change > 0 ? "up" : "down"}">${change > 0 ? "▲" : "▼"} ${Math.abs(change).toFixed(1)}%</span> o'tgan oyga nisbatan`}</div></div>
+      <div class="card kpi"><div class="label">Keyingi oy prognozi (${MONTHS[a.forecast.month_number - 1]})</div>
+        <div class="value">${fmt(a.forecast.total_cost)} so'm</div>
+        <div class="sub">oxirgi oylar o'rtachasi bo'yicha</div></div>
+      <div class="card kpi"><div class="label">Eng qimmat resurs</div>
+        <div class="value">${a.top_resource ? esc(a.top_resource.name) : "—"}</div>
+        <div class="sub">${a.top_resource ? `${fmt(a.top_resource.cost)} so'm · ${a.top_resource.share}%` : ""}</div></div>
+      <div class="card kpi"><div class="label">Elektr sarfi</div>
+        <div class="value">${fmt(el)} kVt·soat</div>
+        <div class="sub">${el <= 200 ? '<span class="down">eng arzon pog\'onada (≤200)</span>' : '<span class="up">200 kVt·soatdan oshgan</span>'}</div></div>`;
+  }
+
+  const labels = months.map(m => monthName(m.month));
+  const keys = Object.keys(RES);
+  drawChart("costChart", "bar", {
+    labels,
+    datasets: keys.map(k => ({ label: RES[k].name, data: months.map(m => m.resources[k].cost), backgroundColor: RES[k].color, borderRadius: 4 })),
+  }, { scales: { x: { stacked: true }, y: { stacked: true, ticks: { callback: v => fmt(v) } } },
+       plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmt(c.raw)} so'm` } } } });
+
+  drawChart("shareChart", "doughnut", {
+    labels: a.cost_share.map(s => s.name),
+    datasets: [{ data: a.cost_share.map(s => s.cost), backgroundColor: a.cost_share.map(s => RES[s.resource].color) }],
+  }, { plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: c => `${c.label}: ${fmt(c.raw)} so'm` } } } });
+
+  drawChart("usageChart", "line", {
+    labels,
+    datasets: keys.map(k => ({ label: `${RES[k].name} (${RES[k].unit})`, data: months.map(m => m.resources[k].amount),
+      borderColor: RES[k].color, backgroundColor: RES[k].color, tension: .3, yAxisID: k === "electricity" ? "y" : "y1" })),
+  }, { scales: { y: { beginAtZero: true, position: "left", title: { display: true, text: "kVt·soat" } },
+                 y1: { position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "m³" } } } });
+
+  document.getElementById("tips").innerHTML = a.tips.map(t => `<li class="${t.level}">${esc(t.text)}</li>`).join("");
+
+  const ranking = document.getElementById("ranking");
+  if (!a.appliances.length) {
+    ranking.innerHTML = `<p class="empty">"Qurilmalar" bo'limida uydagi qurilmalarni qo'shing.</p>`;
+  } else {
+    const max = a.appliances[0].monthly_cost || 1;
+    ranking.innerHTML = `<table><thead><tr><th>Qurilma</th><th>Oyiga</th><th>So'm</th><th style="width:30%"></th></tr></thead><tbody>
+      ${a.appliances.map(x => `<tr><td><span class="dot" style="background:${RES[x.resource].color}"></span>${esc(x.name)}</td>
+        <td>${x.monthly_amount} ${RES[x.resource].unit}</td><td>${fmt(x.monthly_cost)}</td>
+        <td><div class="bar" style="width:${Math.max(x.monthly_cost / max * 100, 2)}%;background:${RES[x.resource].color}"></div></td></tr>`).join("")}
+    </tbody></table><p class="hint">Taxminiy hisob: quvvat × soat × 30 kun, joriy pog'ona narxida.</p>`;
+  }
+}
+
+function drawChart(id, type, data, options = {}) {
+  if (!window.Chart) return;  // internet bo'lmasa grafiklarsiz ishlayveradi
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart(document.getElementById(id), { type, data, options: { responsive: true, maintainAspectRatio: true, ...options } });
+}
+
+// ─── Ko'rsatkichlar ───
+async function loadReadings() {
+  const r = document.getElementById("filterResource").value;
+  const rows = await api("/readings" + (r ? `?resource=${r}` : ""));
+  const box = document.getElementById("readingsTable");
+  box.innerHTML = rows.length ? `<table><thead><tr><th>Sana</th><th>Resurs</th><th>Ko'rsatkich</th><th>Izoh</th><th></th></tr></thead><tbody>
+    ${rows.map(x => `<tr><td>${x.date.split("-").reverse().join(".")}</td>
+      <td><span class="dot" style="background:${RES[x.resource].color}"></span>${RES[x.resource].name}</td>
+      <td>${x.value} ${RES[x.resource].unit}</td><td>${esc(x.note)}</td>
+      <td><button class="btn ghost" onclick="removeItem('readings', ${x.id})">O'chirish</button></td></tr>`).join("")}
+    </tbody></table>` : `<p class="empty">Hali ko'rsatkich kiritilmagan.</p>`;
+}
+
+document.getElementById("filterResource").addEventListener("change", loadReadings);
+
+document.getElementById("readingForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await api("/readings", { method: "POST", body: JSON.stringify({
+      resource: f.get("resource"), date: f.get("date"), value: +f.get("value"), note: f.get("note") || null }) });
+    e.target.elements.value.value = ""; e.target.elements.note.value = "";
+    showMsg("readingMsg", "Saqlandi");
+    await Promise.all([loadReadings(), loadAnalysis()]);
+  } catch (err) { showMsg("readingMsg", err.message, false); }
+});
+
+// ─── Qurilmalar ───
+async function loadAppliances() {
+  const rows = await api("/appliances");
+  const box = document.getElementById("appliancesTable");
+  box.innerHTML = rows.length ? `<table><thead><tr><th>Nomi</th><th>Resurs</th><th>Sarf</th><th>Soat/kun</th><th>Soni</th><th></th></tr></thead><tbody>
+    ${rows.map(x => `<tr><td>${esc(x.name)}</td><td><span class="dot" style="background:${RES[x.resource].color}"></span>${RES[x.resource].name}</td>
+      <td>${x.rate} ${x.resource === "electricity" ? "W" : "m³/soat"}</td><td>${x.hours_per_day}</td><td>${x.quantity}</td>
+      <td><button class="btn ghost" onclick="removeItem('appliances', ${x.id})">O'chirish</button></td></tr>`).join("")}
+    </tbody></table>` : `<p class="empty">Hali qurilma qo'shilmagan.</p>`;
+}
+
+document.getElementById("applianceResource").addEventListener("change", e => {
+  document.getElementById("rateLabel").textContent = e.target.value === "electricity" ? "Quvvati (Vatt)" : "Sarfi (m³/soat)";
+});
+
+document.getElementById("applianceForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    await api("/appliances", { method: "POST", body: JSON.stringify({
+      name: f.get("name"), resource: f.get("resource"), rate: +f.get("rate"),
+      hours_per_day: +f.get("hours_per_day"), quantity: +f.get("quantity") || 1 }) });
+    e.target.reset(); document.getElementById("rateLabel").textContent = "Quvvati (Vatt)";
+    showMsg("applianceMsg", "Qo'shildi");
+    await Promise.all([loadAppliances(), loadAnalysis()]);
+  } catch (err) { showMsg("applianceMsg", err.message, false); }
+});
+
+async function removeItem(kind, id) {
+  if (!confirm("O'chirilsinmi?")) return;
+  await api(`/${kind}/${id}`, { method: "DELETE" });
+  await Promise.all([kind === "readings" ? loadReadings() : loadAppliances(), loadAnalysis()]);
+}
+
+// ─── Tariflar ───
+function fillTariffs(t) {
+  document.getElementById("tiers").innerHTML = t.electricity.tiers.map(([limit, price], i) => {
+    const from = i === 0 ? 0 : t.electricity.tiers[i - 1][0];
+    return `<div class="row"><label>${limit === null ? `${from} kVt·soatdan ortiq` : `${from}–${limit} kVt·soat`}
+      <input type="number" data-limit="${limit}" class="tierPrice" value="${price}" min="0" step="1"></label></div>`;
+  }).join("");
+  const f = document.getElementById("tariffForm");
+  f.norm_heating.value = t.gas.norm_heating; f.norm_other.value = t.gas.norm_other;
+  f.price_in_norm.value = t.gas.price_in_norm; f.price_over_norm.value = t.gas.price_over_norm;
+  f.water_price.value = t.water.price;
+}
+
+document.getElementById("tariffForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = e.target;
+  const tiers = [...document.querySelectorAll(".tierPrice")].map(i => [i.dataset.limit === "null" ? null : +i.dataset.limit, +i.value]);
+  try {
+    const data = await api("/tariffs", { method: "PUT", body: JSON.stringify({
+      electricity: { tiers },
+      gas: { norm_heating: +f.norm_heating.value, norm_other: +f.norm_other.value,
+             price_in_norm: +f.price_in_norm.value, price_over_norm: +f.price_over_norm.value },
+      water: { price: +f.water_price.value } }) });
+    fillTariffs(data.tariffs); showMsg("tariffMsg", "Tariflar saqlandi");
+    loadAnalysis();
+  } catch (err) { showMsg("tariffMsg", err.message, false); }
+});
+
+document.getElementById("resetTariffs").addEventListener("click", async () => {
+  const data = await api("/tariffs", { method: "DELETE" });
+  fillTariffs(data.tariffs); showMsg("tariffMsg", "Standart tariflar tiklandi"); loadAnalysis();
+});
+
+document.getElementById("calcForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  try {
+    const r = await api(`/estimate?resource=${f.get("resource")}&amount=${f.get("amount")}&month=${f.get("month")}`);
+    document.getElementById("calcResult").textContent = `${fmt(r.cost)} so'm`;
+  } catch (err) { document.getElementById("calcResult").textContent = err.message; }
+});
+
+// ─── Boshlash ───
+(async function init() {
+  const t = await api("/tariffs");
+  RES = t.resources;
+  const opts = Object.entries(RES).map(([k, v]) => `<option value="${k}">${v.name} (${v.unit})</option>`).join("");
+  document.querySelectorAll(".resourceSelect").forEach(s => (s.innerHTML = opts));
+  document.getElementById("filterResource").innerHTML += opts;
+  document.querySelector("#calcForm select[name=month]").innerHTML =
+    MONTHS.map((m, i) => `<option value="${i + 1}" ${i === new Date().getMonth() ? "selected" : ""}>${m}</option>`).join("");
+  document.querySelector("#readingForm input[name=date]").valueAsDate = new Date();
+  fillTariffs(t.tariffs);
+  await Promise.all([loadAnalysis(), loadReadings(), loadAppliances()]);
+})();
+</script>
+</body>
+</html>
